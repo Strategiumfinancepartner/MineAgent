@@ -1435,6 +1435,179 @@ def run(ctx: NodeContext):
 )
 
 _add(
+    "tinyfish_search", "TinySearch 搜索",
+    "TinySearch（TinyFish 面向智能体的网页搜索 API），返回标题、链接、摘要和日期。需要 TINYFISH_API_KEY。"
+    "地区和语言都不填时，TinySearch 默认按 US、英文搜索。查询由 TinyFish 处理，数据政策见 tinyfish.ai/privacy-policy。",
+    "query: str",
+    '''
+from runtime_sdk import NodeContext
+
+
+def run(ctx: NodeContext):
+    """TinySearch：GET https://api.search.tinyfish.ai/?query=，返回 results[{title, url, snippet, date}]。"""
+    import http.client
+    import json
+    import os
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    def _fail(e):
+        """把 HTTP 错误翻成一句能照做的中文。"""
+        try:
+            detail = json.loads(e.read().decode("utf-8", "replace"))
+        except Exception:  # noqa: BLE001
+            detail = {}
+        err = detail.get("error") if isinstance(detail, dict) else None
+        if isinstance(err, dict):
+            msg = err.get("message") or err.get("code") or ""
+        else:
+            msg = err or (detail.get("message") if isinstance(detail, dict) else "") or ""
+        if not isinstance(msg, str):
+            msg = json.dumps(msg, ensure_ascii=False)
+        if e.code == 402:
+            hint = "（额度用完了，去 https://agent.tinyfish.ai 查看用量）"
+        elif e.code == 429:
+            hint = "（被限流了，稍后再试）"
+        elif e.code == 401:
+            hint = "（Key 不对或已失效，检查 TINYFISH_API_KEY）"
+        else:
+            hint = ""
+        return f"TinySearch 返回 {e.code}：{msg or e.reason}{hint}"
+
+    q = (ctx.params.get("query") or ctx.text or "").strip()[:2000]  # 接口上限 2000 字
+    try:
+        n = int(ctx.params.get("max_results") or 5)
+    except (TypeError, ValueError):
+        n = 5
+    n = max(1, min(10, n))
+    key = (os.environ.get("TINYFISH_API_KEY") or ctx.params.get("api_key") or "").strip()
+    if not key:
+        return "需要 TINYFISH_API_KEY（https://agent.tinyfish.ai/api-keys 创建后填进 .env）"
+    if any(not ("!" <= ch <= "~") for ch in key):
+        # http.client 报非法头部时会把整个值带进异常，所以先拦下。
+        return "TINYFISH_API_KEY 里有空格、换行或非 ASCII 字符，重新复制一遍"
+    if not q:
+        return "需要查询内容：在「查询」参数里填，或从上游节点传进来"
+
+    # 没有条数参数，一次返回一页，客户端截到 n 条。
+    args = {"query": q}
+    for name, value in (("location", ctx.params.get("location")), ("language", ctx.params.get("language"))):
+        value = str(value or "").strip()
+        if value:
+            args[name] = value
+    req = urllib.request.Request(
+        "https://api.search.tinyfish.ai/?" + urllib.parse.urlencode(args), method="GET",
+        headers={"X-API-Key": key, "Accept": "application/json",
+                 "X-TF-Client-Name": "MineAgent"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        return _fail(e)
+    except urllib.error.URLError as e:
+        return f"TinySearch 请求失败：{getattr(e, 'reason', e)}"
+    except (OSError, ValueError, http.client.HTTPException) as e:  # 读超时、断流、不是 JSON
+        return f"TinySearch 请求失败：{type(e).__name__}"
+
+    out = []
+    items = data.get("results") if isinstance(data, dict) else None
+    for item in items or []:
+        if len(out) >= n:
+            break
+        if not isinstance(item, dict) or not item.get("url"):
+            continue
+        date = f"（{item['date']}）" if item.get("date") else ""
+        out.append(f"### {item.get('title') or item.get('url')}{date}\\n{(item.get('snippet') or '')[:300]}\\n"
+                   f"- 来源：{item.get('url')}")
+    return "\\n\\n".join(out) or "没有结果"
+''',
+    '''
+    import http.client
+    import json
+    import os
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    def _fail(e):
+        """把 HTTP 错误翻成一句能照做的中文。"""
+        try:
+            detail = json.loads(e.read().decode("utf-8", "replace"))
+        except Exception:  # noqa: BLE001
+            detail = {}
+        err = detail.get("error") if isinstance(detail, dict) else None
+        if isinstance(err, dict):
+            msg = err.get("message") or err.get("code") or ""
+        else:
+            msg = err or (detail.get("message") if isinstance(detail, dict) else "") or ""
+        if not isinstance(msg, str):
+            msg = json.dumps(msg, ensure_ascii=False)
+        if e.code == 402:
+            hint = "（额度用完了，去 https://agent.tinyfish.ai 查看用量）"
+        elif e.code == 429:
+            hint = "（被限流了，稍后再试）"
+        elif e.code == 401:
+            hint = "（Key 不对或已失效，检查 TINYFISH_API_KEY）"
+        else:
+            hint = ""
+        return f"TinySearch 返回 {e.code}：{msg or e.reason}{hint}"
+
+    q = (query or "").strip()[:2000]  # 接口上限 2000 字
+    try:
+        n = int(__PARAM_MAX_RESULTS__ or 5)  # 由 codegen/native.py 换成画布上填的值
+    except (TypeError, ValueError):
+        n = 5
+    n = max(1, min(10, n))
+    key = (os.environ.get("TINYFISH_API_KEY") or "").strip()
+    if not key:
+        return "需要 TINYFISH_API_KEY（https://agent.tinyfish.ai/api-keys 创建后填进 .env）"
+    if any(not ("!" <= ch <= "~") for ch in key):
+        # http.client 报非法头部时会把整个值带进异常，所以先拦下。
+        return "TINYFISH_API_KEY 里有空格、换行或非 ASCII 字符，重新复制一遍"
+    if not q:
+        return "需要查询内容：在「查询」参数里填，或从上游节点传进来"
+
+    # 没有条数参数，一次返回一页，客户端截到 n 条。
+    args = {"query": q}
+    for name, value in (("location", __PARAM_LOCATION__), ("language", __PARAM_LANGUAGE__)):
+        value = str(value or "").strip()
+        if value:
+            args[name] = value
+    req = urllib.request.Request(
+        "https://api.search.tinyfish.ai/?" + urllib.parse.urlencode(args), method="GET",
+        headers={"X-API-Key": key, "Accept": "application/json",
+                 "X-TF-Client-Name": "MineAgent"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        return _fail(e)
+    except urllib.error.URLError as e:
+        return f"TinySearch 请求失败：{getattr(e, 'reason', e)}"
+    except (OSError, ValueError, http.client.HTTPException) as e:  # 读超时、断流、不是 JSON
+        return f"TinySearch 请求失败：{type(e).__name__}"
+
+    out = []
+    items = data.get("results") if isinstance(data, dict) else None
+    for item in items or []:
+        if len(out) >= n:
+            break
+        if not isinstance(item, dict) or not item.get("url"):
+            continue
+        date = f"（{item['date']}）" if item.get("date") else ""
+        out.append(f"### {item.get('title') or item.get('url')}{date}\\n{(item.get('snippet') or '')[:300]}\\n"
+                   f"- 来源：{item.get('url')}")
+    return "\\n\\n".join(out) or "没有结果"
+''',
+    [{"key": "query", "label": "查询", "default": ""},
+     {"key": "max_results", "label": "条数（1-10）", "default": 5},
+     {"key": "location", "label": "地区（国家代码，如 US、GB；可留空）", "default": ""},
+     {"key": "language", "label": "语言（语言代码，如 en、fr；可留空）", "default": ""},
+     {"key": "api_key", "label": "API Key（预览用；生成的代码读环境变量）", "default": ""}],
+)
+
+_add(
     "serper_search", "Google 搜索", "Serper.dev 的 Google 搜索结果（需要 SERPER_API_KEY）。",
     "query: str",
     '''

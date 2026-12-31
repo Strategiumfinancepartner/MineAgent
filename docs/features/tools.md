@@ -3,7 +3,7 @@
 [← 返回文档首页](../README.md) · [项目 README](../../README.md)
 
 拖一个 `tool` 节点到画布，在「节点详情」里选预设，参数和代码就会一起填好。
-当前共 **75 个工具预设**，每个预设都有两份实现：
+当前共 **76 个工具预设**，每个预设都有两份实现：
 
 - `preview`：零依赖预览用，实现为 `run(ctx)`；
 - `native`：生成 `agent.py` 用，实现为对应框架的 `@tool` 函数体。
@@ -12,7 +12,7 @@
 
 *图 1 · 在画布上右键打开节点面板；添加 `tool` 节点后，于右侧节点详情选择工具预设。*
 
-## 1. 网络与搜索（19）
+## 1. 网络与搜索（20）
 
 | 预设 | 作用 |
 | --- | --- |
@@ -34,6 +34,7 @@
 | `tavily_search` | Tavily 深度搜索，带来源摘要（需 `TAVILY_API_KEY`） |
 | `keenable_search` | Keenable 网页搜索，返回标题、链接和摘要（需 `KEENABLE_API_KEY`） |
 | `firecrawl_search` | Firecrawl 网页搜索，返回标题、链接和摘要（可选 `FIRECRAWL_API_KEY`，无 key 时受 Firecrawl 的额度和网络限制） |
+| `tinyfish_search` | TinySearch 网页搜索，返回标题、链接、摘要和日期（需 `TINYFISH_API_KEY`；可选地区、语言） |
 | `serper_search` | Serper.dev 的 Google 搜索结果（需 `SERPER_API_KEY`） |
 
 ## 2. 文件与目录（8）
@@ -153,13 +154,16 @@
 
 ## 13. 密钥与第三方数据政策
 
-需要 key 的预设（Tavily / Serper.dev / Keenable / WolframAlpha / GitHub 等），
+需要 key 的预设（Tavily / Serper.dev / Keenable / TinySearch / WolframAlpha / GitHub 等），
 key 统一填在项目 `.env`。节点参数里的「API Key」只在**预览**时生效，生成的 `agent.py` 只读环境变量。
 
 - **Keenable**：`KEENABLE_API_KEY` 必填，申请见 [Keenable 控制台](https://app.keenable.ai/console/api-keys)。
   计费与免费额度以官方说明为准；未配置 key 的免 key 通道按 IP 限流，本预设不走这条路。
   Keenable 默认会记录查询、结果、IP 和 user agent，只有 Enterprise 零留存组织例外，
   数据政策见 [Keenable 数据隐私](https://docs.keenable.ai/data-privacy)。
+- **TinySearch**：`TINYFISH_API_KEY` 必填，在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建。
+  地区和语言都不填时按 US、英文搜索。请求会带一个固定的 `X-TF-Client-Name: MineAgent` 头，只标明来源应用，不含用户信息。
+  查询由 TinyFish 处理，数据政策见 [TinyFish 隐私政策](https://www.tinyfish.ai/privacy-policy)。
 - **Tavily / Serper.dev / WolframAlpha**：同样会记录各自的请求，请按各家隐私政策使用。
 - 在画布上保存 key 不会写进生成代码；不要把真实 `.env` 提交到 git。
 

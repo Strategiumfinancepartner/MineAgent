@@ -44,7 +44,7 @@ node test\ui-smoke.mjs
 ## 3. 工具预设与节点数量检查
 
 ```powershell
-# 当前主分支有 75 个工具预设，统计脚本会按类型列出
+# 当前主分支有 76 个工具预设，统计脚本会按类型列出
 .\.venv\Scripts\python.exe tools\count_tool_presets.py
 
 # 工具预设的 preview / native 一致性与离线断言

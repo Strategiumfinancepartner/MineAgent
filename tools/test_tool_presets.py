@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "backend" / "app" / "runtime"))
 from backend.app.tool_presets import TOOL_PRESETS  # noqa: E402
 
 # 有 key 的搜索预设，key 统一从这些环境变量读
-SEARCH_KEYS = ("TAVILY_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY")
+SEARCH_KEYS = ("TAVILY_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY", "TINYFISH_API_KEY")
 
 
 class FakeCtx:
@@ -48,6 +48,8 @@ CASES = [
     ("python_repl", "", {"code": "print(6*7)"}),
     # 没配 KEENABLE_API_KEY 时只返回提示，不发请求（配了会真联网）
     ("keenable_search", "MineAgent", {"query": "MineAgent"}),
+    # 同上：没配 TINYFISH_API_KEY 时只返回提示
+    ("tinyfish_search", "MineAgent", {"query": "MineAgent"}),
 ]
 
 
@@ -236,6 +238,116 @@ def check_keenable() -> tuple[int, int]:
     return ok, total
 
 
+def _mocked_get(seen: dict):
+    """GET 版的假 urlopen：记录地址和头部，返回 12 条结果（第 2 条没有 url）。"""
+
+    def _open(req, timeout=None):
+        seen["url"] = req.full_url
+        seen["method"] = req.get_method()
+        seen["headers"] = {k.lower(): v for k, v in req.header_items()}
+        seen["data"] = req.data
+        seen["timeout"] = timeout
+        results = [{"title": "T1", "url": "https://a.example/1", "snippet": "S" * 400,
+                    "date": "2026-12-01"},
+                   {"title": "no url", "url": "", "snippet": "dropped"}]
+        results += [{"title": f"T{i}", "url": f"https://a.example/{i}", "snippet": "s"}
+                    for i in range(2, 12)]
+        return _FakeResp({"query": "x", "results": results, "total_results": 12, "page": 0})
+
+    return _open
+
+
+def check_tinyfish() -> tuple[int, int]:
+    """tinyfish_search 的请求构造、无 key 分支、入参校验和错误文案，全程不发真实请求。"""
+    from urllib.parse import parse_qs, urlsplit
+
+    ok = total = 0
+    real = urllib.request.urlopen
+    saved = {k: os.environ.get(k) for k in SEARCH_KEYS}
+    try:
+        # 1) 有 key：GET，查询走 URL 参数，key 走头部
+        os.environ["TINYFISH_API_KEY"] = "tf-test"
+        seen: dict = {}
+        urllib.request.urlopen = _mocked_get(seen)
+        out = _run_preview("tinyfish_search", "忽略我",
+                           {"query": "MineAgent 搜索", "max_results": 3, "location": "GB"})
+        url = urlsplit(seen.get("url", ""))
+        ok, total = _report("preview+key", [
+            ("地址是 api.search.tinyfish.ai/", f"{url.scheme}://{url.netloc}{url.path}"
+             == "https://api.search.tinyfish.ai/"),
+            ("方法 GET、没有 body", seen.get("method") == "GET" and seen.get("data") is None),
+            ("query 和 location 走 URL 参数",
+             parse_qs(url.query) == {"query": ["MineAgent 搜索"], "location": ["GB"]}),
+            ("头部带 X-API-Key", seen.get("headers", {}).get("x-api-key") == "tf-test"),
+            ("头部带 X-TF-Client-Name", seen.get("headers", {}).get("x-tf-client-name") == "MineAgent"),
+            ("截到 3 条、跳过没 url 的", out.count("- 来源：") == 3 and "dropped" not in out),
+            ("摘要截到 300 字", len(out.split("\n")[1]) == 300),
+            ("带上日期", "2026-12-01" in out),
+        ], ok, total)
+
+        # 2) 条数：越界夹到 10，非数字退回 5；native 用画布上的条数
+        seen = {}
+        urllib.request.urlopen = _mocked_get(seen)
+        many = str(_run_preview("tinyfish_search", "x", {"query": "x", "max_results": 999}))
+        bad = str(_run_preview("tinyfish_search", "x", {"query": "x", "max_results": "abc"}))
+        native = str(_run_native("tinyfish_search", {"max_results": 7, "language": "fr", "location": "GB"}))
+        ok, total = _report("条数", [
+            ("夹到上限 10", many.count("- 来源：") == 10),
+            ("非数字退回 5", bad.count("- 来源：") == 5),
+            ("native 用上画布条数", native.count("- 来源：") == 7),
+            ("native 带上 language / location",
+             {k: v for k, v in parse_qs(urlsplit(seen["url"]).query).items() if k != "query"}
+             == {"language": ["fr"], "location": ["GB"]}),
+        ], ok, total)
+
+        # 3) 没 key、坏 key、空查询：只返回提示，一个请求都不发
+        os.environ.pop("TINYFISH_API_KEY", None)
+        seen = {}
+        urllib.request.urlopen = _mocked_get(seen)
+        hint = str(_run_preview("tinyfish_search", "MineAgent", {"query": "MineAgent"}))
+        hint_native = str(_run_native("tinyfish_search", {}))
+        bad_key = str(_run_preview("tinyfish_search", "x", {"query": "x", "api_key": "tf\r\nX: 1"}))
+        os.environ["TINYFISH_API_KEY"] = "tf-test"
+        empty = str(_run_preview("tinyfish_search", "   ", {}))
+        seen_long: dict = {}
+        urllib.request.urlopen = _mocked_get(seen_long)
+        _run_preview("tinyfish_search", "x", {"query": "字" * 2500})
+        long_q = parse_qs(urlsplit(seen_long["url"]).query)["query"][0]
+        urllib.request.urlopen = _mocked_get(seen)
+        ok, total = _report("不发请求", [
+            ("preview 无 key 提示", "需要 TINYFISH_API_KEY" in hint),
+            ("native 无 key 提示", "需要 TINYFISH_API_KEY" in hint_native),
+            ("坏 key 提示且不回显", "重新复制" in bad_key and "X: 1" not in bad_key),
+            ("空查询提示", "需要查询内容" in empty),
+            ("超长查询截到 2000 字", len(long_q) == 2000),
+            ("没有发出请求", not seen),
+        ], ok, total)
+
+        # 4) 错误翻中文：TinySearch 的错误体是 {"error": {"code", "message"}}
+        def _raise(code: int, payload: dict):
+            def _open(req, timeout=None):
+                raise urllib.error.HTTPError(req.full_url, code, "err", None,
+                                             io.BytesIO(json.dumps(payload).encode("utf-8")))
+            return _open
+
+        msgs = {}
+        for code, err_code in ((401, "INVALID_API_KEY"), (402, "INSUFFICIENT_CREDITS"),
+                               (429, "RATE_LIMITED")):
+            urllib.request.urlopen = _raise(code, {"error": {"code": err_code, "message": f"m{code}"}})
+            msgs[code] = str(_run_preview("tinyfish_search", "x", {"query": "x"}))
+        ok, total = _report("错误处理", [
+            ("401 提示检查 key", "401" in msgs[401] and "TINYFISH_API_KEY" in msgs[401]),
+            ("402 提示额度", "402" in msgs[402] and "额度" in msgs[402]),
+            ("429 提示限流", "429" in msgs[429] and "限流" in msgs[429]),
+            ("带上服务端 message", "m402" in msgs[402]),
+            ("不回显 key", not any("tf-test" in m for m in msgs.values())),
+        ], ok, total)
+    finally:
+        urllib.request.urlopen = real
+        _clear_search_keys(saved)
+    return ok, total
+
+
 def main():
     total = ok = 0
     for name, text, params in CASES:
@@ -253,13 +365,14 @@ def main():
             ok += 1
         except Exception as exc:  # noqa: BLE001
             print(f"✘ {name:16s} → {type(exc).__name__}: {str(exc)[:80]}")
-            if name in ("wikipedia", "open_meteo", "github_api", "keenable_search"):
+            if name in ("wikipedia", "open_meteo", "github_api", "keenable_search", "tinyfish_search"):
                 traceback.print_exc(limit=1)
     print(f"\n{ok}/{total} 可执行")
 
     param_ok, param_total = check_preset_params()
     keen_ok, keen_total = check_keenable()
-    print(f"\n{param_ok + keen_ok}/{param_total + keen_total} 离线断言通过")
+    tf_ok, tf_total = check_tinyfish()
+    print(f"\n{param_ok + keen_ok + tf_ok}/{param_total + keen_total + tf_total} 离线断言通过")
 
 
 if __name__ == "__main__":
