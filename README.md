@@ -27,7 +27,7 @@ MineAgent 是一个本地运行的前后端分离项目：在浏览器画布上�
 | **多 Agent 与多模式** | 每个 Agent 可单独选推理模式，支持上下级组织关系、节点级模型、重试、超时、限流、错误分支和并行委派。 |
 | **AI 助手** | 内置能调用工具的助手，可诊断失败、修改画布、生成节点代码、还原开源 Agent 架构，写操作需确认后应用。 |
 | **知识库与数据层** | 文档知识库、LLM Wiki、向量模型、重排模型、向量库和数据源；同一套节点代码可以切换底层实现。 |
-| **工具与扩展** | 76 个工具预设，覆盖搜索、网页、文件、Office、SQL、HTTP、MCP、团队任务等；支持 Jev 结构化判断。 |
+| **工具与扩展** | 76 个工具预设，含 TinySearch 网页搜索；覆盖搜索、网页、文件、Office、SQL、HTTP、MCP、团队任务等，并支持 Jev 结构化判断。 |
 | **工程化落地** | 17 条编排约束、画布级服务设置、会话持久化、可观测、Docker、CI 测试，以及历史版本回滚。 |
 | **社区与评测** | 从 GitHub 加载/分享画布模板；用数据集做规则、LLM 裁判和人工复核三层评测。 |
 
@@ -76,6 +76,20 @@ API Key 可随便填一值，即可体验「画布 → 保存生成 → 运行 �
 
 每个功能模块的完整截图、操作路径和细节说明都在下面的专题文档中。
 
+## 内置搜索工具：TinySearch
+
+`tinyfish_search` 预设接入 TinyFish 的 **TinySearch** 网页搜索 API，适合需要实时网页结果的 Agent。它返回标题、链接、摘要和可用时的发布日期，输出格式与现有搜索预设一致。
+
+| 项目 | 说明 |
+| --- | --- |
+| **启用** | 在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建 Key，并设置 `TINYFISH_API_KEY`。预览时也可填写节点的 `API Key` 参数；生成的 `agent.py` 只读环境变量。 |
+| **主要参数** | `query` 必填；`max_results` 为 1～10，默认 5；`location`、`language` 可选。地区和语言都留空时默认按 **US / 英文** 搜索。 |
+| **返回值** | 每条结果包含标题、链接、最多 300 字摘要；有日期时一并显示。无结果时返回「没有结果」。 |
+| **限制** | 查询超过 2000 个字符会被截断；TinySearch 没有结果数量参数，`max_results` 由 MineAgent 在本地截取。 |
+| **隐私** | 请求会带固定头 `X-TF-Client-Name: MineAgent`。查询由 TinyFish 处理，TinyFish 可能记录查询并用于改进服务；不要提交密钥、个人隐私等敏感查询。 |
+
+完整参数、错误码和实现细节见 [工具预设与 Jev 的 TinySearch 小节](docs/features/tools.md#tinysearch-网页搜索)。
+
 ---
 
 ## 功能文档
@@ -91,7 +105,7 @@ API Key 可随便填一值，即可体验「画布 → 保存生成 → 运行 �
 
 - [知识库](docs/features/knowledge.md)：三种创建方式、分段与 Embedding、外部知识库、LLM Wiki。
 - [模型与数据层](docs/features/knowledge-and-data.md)：全局/画布/节点模型优先级、向量与重排、数据中台、46 个向量库、48 个数据源。
-- [工具预设与 Jev](docs/features/tools.md)：76 个工具预设分类速查、密钥约定、Jev 结构化意图识别。
+- [工具预设与 Jev](docs/features/tools.md)：76 个工具预设分类速查、TinySearch 搜索用法、密钥约定、Jev 结构化意图识别。
 - [评测与版本管理](docs/features/evaluation-and-versions.md)：数据集、规则/LLM/人工评测、对比与趋势、版本留档与回滚。
 - [编排约束与服务设置](docs/features/governance.md)：17 条约束规则、自定义规则、服务入口、会话并发、可观测与安全。
 - [社区模板](docs/features/community.md)：加载公共模板、上传自己的画布、GitHub OAuth 配置与脱敏边界。

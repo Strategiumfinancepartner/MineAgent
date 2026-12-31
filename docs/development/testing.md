@@ -53,6 +53,11 @@ node test\ui-smoke.mjs
 
 在 Windows 控制台若出现 UnicodeEncodeError，可设置 `$env:PYTHONIOENCODING='utf-8'` 后再运行。
 
+`tools/test_tool_presets.py` 中的 `check_tinyfish()` 使用模拟的 `urlopen`，不会真实请求 TinySearch，
+覆盖请求 URL、方法、查询与地区/语言参数、请求头、结果条数截断、2000 字查询上限、
+无 Key / 非法 Key 不发请求，以及 401 / 402 / 429 错误提示。完整密钥或真实搜索质量需要在本地配置
+`TINYFISH_API_KEY` 后单独验证。
+
 ## 4. mock 模型
 
 端到端测试不需要真实 API Key：

@@ -37,6 +37,65 @@
 | `tinyfish_search` | TinySearch 网页搜索，返回标题、链接、摘要和日期（需 `TINYFISH_API_KEY`；可选地区、语言） |
 | `serper_search` | Serper.dev 的 Google 搜索结果（需 `SERPER_API_KEY`） |
 
+### TinySearch 网页搜索
+
+`tinyfish_search` 是 TinyFish **TinySearch** 的预设。TinySearch 是面向 Agent 的网页搜索 API，返回结构化的标题、链接和摘要，适合需要实时网页来源的检索节点。
+
+#### 启用与密钥
+
+1. 在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建 API Key。
+2. 在项目 `.env` 或运行环境中设置 `TINYFISH_API_KEY`；生成的 `agent.py` 只读这个环境变量。
+3. 在画布上预览时，也可以在节点详情里临时填写 `API Key` 参数；它只用于预览，不会写入生成代码。
+
+没有 Key 时预设会直接返回配置提示，不发送请求。Key 中含空格、换行或非 ASCII 字符时会在发送前被拒绝，错误信息不会回显 Key。
+
+#### 参数
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `query` | 必填 | 查询词。会去除首尾空白，超过 2000 个字符时截断。 |
+| `max_results` | `5` | 返回条数，范围 1～10。TinySearch 没有结果数量参数，这里由 MineAgent 在客户端截取。 |
+| `location` | 空 | 地区国家代码，如 `US`、`GB`；只传非空值。只填地区时，TinySearch 会自动推断常见配对的 `language`。 |
+| `language` | 空 | 结果语言代码，如 `en`、`fr`；只传非空值。只填语言时，TinySearch 会自动推断常见配对的 `location`。 |
+
+`location` 和 `language` 都不填时，TinySearch 默认按 **US / 英文** 搜索；只填其中一个时，另一个由 TinySearch 自动推断。
+
+#### 请求与输出
+
+预设发送 `GET https://api.search.tinyfish.ai/?query=...`，查询和可选地区/语言放在 URL 参数中，超时 30 秒。请求头包括：
+
+- `X-API-Key`：通过环境变量或预览参数取得的 Key；
+- `Accept: application/json`；
+- `X-TF-Client-Name: MineAgent`：声明来源应用，不包含用户数据。
+
+响应从 `results` 读取，每条结果输出为：
+
+```text
+### 标题（2026-12-01）
+最多 300 字的摘要
+- 来源：https://example.com/page
+```
+
+没有 `url` 的结果会被跳过；`date` 是可选字段，只有接口返回时才显示。没有有效结果时返回「没有结果」。
+
+#### 错误与限制
+
+| 情况 | 预设行为 |
+| --- | --- |
+| 无 Key | 返回 `需要 TINYFISH_API_KEY`，不发送请求 |
+| Key 含非法字符 | 直接提示重新复制 Key，不发送请求，也不回显该值 |
+| 401 | 提示 Key 不对或失效，检查 `TINYFISH_API_KEY` |
+| 402 | 提示额度用完，去 TinyFish 查看用量 |
+| 429 | 提示被限流、稍后再试 |
+| 其它 HTTP 错误 | 返回状态码和服务端错误消息 |
+| 网络错误、读超时、断流、非 JSON | 返回中文错误提示或异常类型，不把原始异常直接抛出 |
+
+注意：TinySearch 的 429 既可能表示每分钟请求过多，也可能表示 Hobby 计划当日免费额度已用完；可以稍后重试，也要检查账户额度。
+
+#### 隐私
+
+查询会交给 TinyFish 的第三方服务处理。TinyFish 披露其可能记录查询并用于改进服务，请避免在查询中放入 API Key、密码、个人隐私或未脱敏业务资料。数据处理方式见 [TinyFish 隐私政策](https://www.tinyfish.ai/privacy-policy)。
+
 ## 2. 文件与目录（8）
 
 | 预设 | 作用 |
@@ -163,7 +222,7 @@ key 统一填在项目 `.env`。节点参数里的「API Key」只在**预览**�
   数据政策见 [Keenable 数据隐私](https://docs.keenable.ai/data-privacy)。
 - **TinySearch**：`TINYFISH_API_KEY` 必填，在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建。
   地区和语言都不填时按 US、英文搜索。请求会带一个固定的 `X-TF-Client-Name: MineAgent` 头，只标明来源应用，不含用户信息。
-  查询由 TinyFish 处理，数据政策见 [TinyFish 隐私政策](https://www.tinyfish.ai/privacy-policy)。
+  查询由 TinyFish 处理；TinyFish 披露可能记录查询并用于改进服务，不要发送敏感信息。数据政策见 [TinyFish 隐私政策](https://www.tinyfish.ai/privacy-policy)。
 - **Tavily / Serper.dev / WolframAlpha**：同样会记录各自的请求，请按各家隐私政策使用。
 - 在画布上保存 key 不会写进生成代码；不要把真实 `.env` 提交到 git。
 

@@ -112,6 +112,29 @@ MineAgent 会自动创建一张 LangChain 架构图；也可在左上画布下�
 模板来自社区，上传时会剔除 API Key、token、`.env` 等敏感字段，但不会对提示词/说明里的业务秘密做语义识别。
 加载第三方模板后先审查节点代码和工具权限，再运行。
 
+## 工具与搜索
+
+**TinySearch 没有 Key 能直接用吗？**
+
+不能。`tinyfish_search` 需要 `TINYFISH_API_KEY`，在 [TinyFish 控制台](https://agent.tinyfish.ai/api-keys) 创建后写入项目 `.env` 或运行环境；
+画布预览时也可以在节点的 `API Key` 参数中临时填写。没有 Key 时预设只返回提示，不发送请求。
+
+**TinySearch 返回 401 / 402 / 429 怎么办？**
+
+- `401`：Key 缺失、错误或已失效，检查 `TINYFISH_API_KEY`；注意不要把空格、换行或中文误复制进去。
+- `402`：账户额度不足，去 TinyFish 查看用量和余额。
+- `429`：可能是每分钟请求过多，也可能是 Hobby 计划当日免费额度已用完；稍后重试并检查账户额度。
+
+**TinySearch 的 `max_results` 会改变接口返回吗？**
+
+不会。TinySearch 没有结果数量参数，预设拿回默认一页后在本地截取 1～10 条。查询超过 2000 个字符会先截断。
+
+**TinySearch 查询会被第三方处理吗？**
+
+会。查询发送给 TinyFish 的 TinySearch 服务；TinyFish 披露可能记录查询并用于改进服务，因此不要放入密钥、密码、个人隐私或未脱敏业务资料。
+预设只额外发送固定的 `X-TF-Client-Name: MineAgent` 头，用于标明来源应用，不含用户信息。
+详见 [工具预设与 Jev](features/tools.md#tinysearch-网页搜索) 和 [TinyFish 隐私政策](https://www.tinyfish.ai/privacy-policy)。
+
 ## 文档与截图
 
 **为什么部分截图顶栏按钮和现在不一样？**
